@@ -4,11 +4,22 @@
 #include <unistd.h>
 #include <fcntl.h>
 
-#define CLASS_IDX 4
-#define DATA_IDX 5
-#define VERSION_IDX 6
-#define OSABI_IDX 7
-#define ABIVER_IDX 8
+#ifdef __APPLE__
+#define EI_CLASS 4
+#define EI_DATA 5
+#define EI_VERSION 6
+#define EI_OSABI 7
+#define EI_ABIVERSION 8
+#define ELFCLASS32 1
+#define ELFCLASS64 2
+#define ELFDATA2LSB 1
+#define ELFDATA2MSB 2
+#define EV_CURRENT 1
+#define ET_NONE 0
+#define ET_CORE 4
+#else
+#include <elf.h>
+#endif
 
 /**
  * exit_err - prints an error message to stderr and exits with 98
@@ -36,21 +47,21 @@ void print_start(unsigned char *h)
 	for (i = 0; i < 16; i++)
 		printf("%02x%c", h[i], i == 15 ? '\n' : ' ');
 	printf("  Class:                             ");
-	if (h[CLASS_IDX] == 1)
+	if (h[EI_CLASS] == ELFCLASS32)
 		printf("ELF32\n");
-	else if (h[CLASS_IDX] == 2)
+	else if (h[EI_CLASS] == ELFCLASS64)
 		printf("ELF64\n");
 	else
-		printf("<unknown: %x>\n", h[CLASS_IDX]);
+		printf("<unknown: %x>\n", h[EI_CLASS]);
 	printf("  Data:                              ");
-	if (h[DATA_IDX] == 1)
+	if (h[EI_DATA] == ELFDATA2LSB)
 		printf("2's complement, little endian\n");
-	else if (h[DATA_IDX] == 2)
+	else if (h[EI_DATA] == ELFDATA2MSB)
 		printf("2's complement, big endian\n");
 	else
-		printf("<unknown: %x>\n", h[DATA_IDX]);
-	printf("  Version:                           %d", h[VERSION_IDX]);
-	if (h[VERSION_IDX] == 1)
+		printf("<unknown: %x>\n", h[EI_DATA]);
+	printf("  Version:                           %d", h[EI_VERSION]);
+	if (h[EI_VERSION] == EV_CURRENT)
 		printf(" (current)");
 	printf("\n");
 }
@@ -67,7 +78,7 @@ void print_osabi(unsigned char *h)
 		"UNIX - IRIX", "UNIX - FreeBSD", "UNIX - Tru64", NULL,
 		"UNIX - OpenBSD"
 	};
-	unsigned char os = h[OSABI_IDX];
+	unsigned char os = h[EI_OSABI];
 
 	printf("  OS/ABI:                            ");
 	if (os < 13 && names[os])
@@ -78,7 +89,7 @@ void print_osabi(unsigned char *h)
 		printf("Standalone App\n");
 	else
 		printf("<unknown: %x>\n", os);
-	printf("  ABI Version:                       %d\n", h[ABIVER_IDX]);
+	printf("  ABI Version:                       %d\n", h[EI_ABIVERSION]);
 }
 
 /**
@@ -96,25 +107,25 @@ void print_type_entry(unsigned char *h)
 	uint64_t entry = 0;
 	int i, size;
 
-	if (h[DATA_IDX] == 2)
+	if (h[EI_DATA] == ELFDATA2MSB)
 		type = (h[16] << 8) | h[17];
 	else
 		type = (h[17] << 8) | h[16];
 	printf("  Type:                              ");
-	if (type < 5)
+	if (type >= ET_NONE && type <= ET_CORE)
 		printf("%s\n", types[type]);
 	else
 		printf("<unknown>: %x\n", type);
-	size = (h[CLASS_IDX] == 1) ? 4 : 8;
+	size = (h[EI_CLASS] == ELFCLASS32) ? 4 : 8;
 	for (i = 0; i < size; i++)
 	{
-		if (h[DATA_IDX] == 2)
+		if (h[EI_DATA] == ELFDATA2MSB)
 			entry = (entry << 8) | h[24 + i];
 		else
 			entry |= (uint64_t)h[24 + i] << (i * 8);
 	}
 	printf("  Entry point address:               0x%lx\n",
-	       (unsigned long)entry);
+		   (unsigned long)entry);
 }
 
 /**
@@ -139,7 +150,7 @@ int main(int argc, char *argv[])
 	if (r == -1)
 		exit_err("Error: Can't read from file", argv[1]);
 	if (r < 52 || h[0] != 0x7f || h[1] != 'E' ||
-	    h[2] != 'L' || h[3] != 'F')
+		h[2] != 'L' || h[3] != 'F')
 		exit_err("Error: Not an ELF file -", argv[1]);
 	print_start(h);
 	print_osabi(h);
