@@ -112,7 +112,7 @@ void print_type_entry(unsigned char *h)
 	else
 		type = (h[17] << 8) | h[16];
 	printf("  Type:                              ");
-	if (type >= ET_NONE && type <= ET_CORE)
+	if (type <= ET_CORE)
 		printf("%s\n", types[type]);
 	else
 		printf("<unknown>: %x\n", type);
